@@ -2,11 +2,11 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nosso Lar — Gestão Total</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Nosso Lar — Gestão Familiar</title>
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
     <!-- Firebase SDK -->
@@ -30,7 +30,6 @@
         const db = getDatabase(app);
         const auth = getAuth(app);
 
-        // Expor funções para o escopo global (usadas pelo script legado)
         window.firebaseUtils = {
             save: (data) => {
                 const user = auth.currentUser;
@@ -40,7 +39,6 @@
             login: (email, password) => signInWithEmailAndPassword(auth, email, password)
         };
 
-        // Escutar mudanças de autenticação
         onAuthStateChanged(auth, (user) => {
             const loginScreen = document.getElementById('login-screen');
             const mainApp = document.getElementById('main-app');
@@ -48,14 +46,10 @@
             if (user) {
                 loginScreen.classList.add('hidden');
                 mainApp.classList.remove('hidden');
-                document.getElementById('user-display').innerText = user.email;
-
-                // Carregar dados iniciais e escutar mudanças em tempo real
+                document.getElementById('user-email-header').innerText = user.email.split('@')[0];
                 onValue(ref(db, 'gestao_comum'), (snapshot) => {
                     const data = snapshot.val();
-                    if(data) {
-                        window.syncFromFirebase(data);
-                    }
+                    if(data) window.syncFromFirebase(data);
                 });
             } else {
                 loginScreen.classList.remove('hidden');
@@ -65,292 +59,388 @@
     </script>
 
     <style>
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        .kanban-column::-webkit-scrollbar { width: 6px; }
-        .kanban-column::-webkit-scrollbar-track { background: rgba(0,0,0,0.03); border-radius: 8px; }
-        .kanban-column::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 8px; }
-        .kanban-column::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.25); }
-        .tab-active { @apply border-indigo-600 text-indigo-600 bg-indigo-50/50; }
+        :root {
+            --app-bg: #f8fafc;
+            --card-bg: #ffffff;
+            --primary: #4f46e5;
+            --secondary: #6366f1;
+        }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--app-bg);
+            -webkit-tap-highlight-color: transparent;
+        }
+        .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+        .glass-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.3); }
+        .nav-active { color: var(--primary); }
+        .nav-active i { transform: translateY(-4px); transition: all 0.3s; }
+
+        /* Hide scrollbars but keep functionality */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .btn-bounce:active { transform: scale(0.95); }
+
+        /* Mobile specific Kanban layout */
+        @media (max-width: 768px) {
+            .kanban-container { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 1rem; }
+            .kanban-col { min-width: 85vw; scroll-snap-align: center; margin-right: 1rem; }
+        }
     </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
+<body class="text-slate-900 selection:bg-indigo-100 overflow-x-hidden">
 
-    <!-- Tela de Login -->
-    <div id="login-screen" class="fixed inset-0 bg-slate-900 z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-[2.5rem] w-full max-w-md p-10 shadow-2xl">
-            <div class="text-center mb-8">
-                <div class="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white text-2xl mx-auto mb-4 shadow-lg shadow-indigo-200">
-                    <i class="fa-solid fa-house-lock"></i>
-                </div>
-                <h2 class="text-2xl font-black text-slate-900">Acesso Restrito</h2>
-                <p class="text-slate-400 text-sm font-medium">Gestão Familiar</p>
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen" class="fixed inset-0 bg-indigo-600 z-[100] flex items-center justify-center p-6">
+        <div class="bg-white rounded-[3rem] w-full max-w-sm p-8 shadow-2xl text-center">
+            <div class="w-20 h-20 bg-indigo-50 rounded-3xl flex items-center justify-center text-indigo-600 text-3xl mx-auto mb-6">
+                <i class="fa-solid fa-house-chimney-window"></i>
             </div>
-            <form onsubmit="handleLogin(event)" class="space-y-5">
-                <div>
-                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2 ml-1">E-mail</label>
-                    <input type="email" id="login-email" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-sm focus:outline-none focus:border-indigo-600 transition">
-                </div>
-                <div>
-                    <label class="block text-[10px] font-bold text-slate-400 uppercase mb-2 ml-1">Senha</label>
-                    <input type="password" id="login-password" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-sm focus:outline-none focus:border-indigo-600 transition">
-                </div>
-                <button type="submit" id="login-btn" class="w-full bg-indigo-600 text-white font-bold py-4 rounded-2xl hover:bg-indigo-700 transition shadow-xl shadow-indigo-100 mt-4">
-                    Entrar no Painel
-                </button>
-                <p id="login-error" class="text-rose-500 text-xs text-center font-bold hidden mt-4"></p>
+            <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Bem-vindo</h2>
+            <p class="text-slate-400 text-sm mb-8">Acesso à Gestão Familiar</p>
+
+            <form onsubmit="handleLogin(event)" class="space-y-4">
+                <input type="email" id="login-email" required placeholder="E-mail" class="w-full bg-slate-50 border border-slate-100 rounded-2xl px-6 py-4 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition">
+                <input type="password" id="login-password" required placeholder="Senha" class="w-full bg-slate-50 border border-slate-100 rounded-2xl px-6 py-4 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition">
+                <button type="submit" id="login-btn" class="w-full bg-indigo-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 active:scale-95 transition-all">Entrar</button>
+                <p id="login-error" class="text-rose-500 text-xs font-bold hidden"></p>
             </form>
         </div>
     </div>
 
-    <!-- APP PRINCIPAL -->
-    <div id="main-app" class="hidden flex flex-col min-h-screen">
-        <!-- Header -->
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-xs">
-            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-                <div class="flex items-center space-x-3">
-                    <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-200">
-                        <i class="fa-solid fa-house-chimney text-lg"></i>
-                    </div>
-                    <div>
-                        <h1 class="font-bold text-lg text-slate-900 leading-tight">Nosso Lar</h1>
-                        <p class="text-[10px] text-slate-400 font-bold uppercase" id="user-display">...</p>
-                    </div>
+    <!-- MAIN APP -->
+    <div id="main-app" class="hidden flex flex-col min-h-screen pb-24 md:pb-0 md:pt-16">
+
+        <!-- Header (Desktop Only) -->
+        <header class="hidden md:block fixed top-0 left-0 right-0 bg-white/80 backdrop-blur-md z-40 border-b border-slate-100">
+            <div class="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <span class="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white"><i class="fa-solid fa-house-chimney text-sm"></i></span>
+                    <h1 class="font-extrabold text-slate-800">Nosso Lar</h1>
                 </div>
-
-                <!-- Navegação Principal -->
-                <nav class="hidden md:flex items-center bg-slate-100 rounded-2xl p-1 text-sm font-semibold">
-                    <button onclick="switchTab('tab-home')" id="btn-tab-home" class="px-4 py-2 rounded-xl transition-all tab-active">🏠 Início</button>
-                    <button onclick="switchTab('tab-financas')" id="btn-tab-financas" class="px-4 py-2 rounded-xl transition-all text-slate-500 hover:text-slate-700">💰 Finanças</button>
-                    <button onclick="switchTab('tab-carro')" id="btn-tab-carro" class="px-4 py-2 rounded-xl transition-all text-slate-500 hover:text-slate-700">🚗 Carro</button>
-                </nav>
-
-                <div class="flex items-center space-x-3">
-                    <button onclick="window.firebaseUtils.logout()" class="text-slate-400 hover:text-rose-500 transition px-2" title="Sair"><i class="fa-solid fa-right-from-bracket"></i></button>
-                    <button onclick="openModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl shadow-md transition flex items-center space-x-2 text-sm">
-                        <i class="fa-solid fa-plus"></i>
-                        <span class="hidden sm:inline">Adicionar</span>
-                    </button>
+                <div class="flex items-center gap-6">
+                    <nav class="flex items-center gap-1 bg-slate-100 rounded-xl p-1 p-1">
+                        <button onclick="switchTab('tab-home')" id="d-btn-home" class="px-4 py-1.5 rounded-lg text-xs font-bold transition-all bg-white text-indigo-600 shadow-sm">Início</button>
+                        <button onclick="switchTab('tab-financas')" id="d-btn-financas" class="px-4 py-1.5 rounded-lg text-xs font-bold text-slate-500">Finanças</button>
+                        <button onclick="switchTab('tab-carro')" id="d-btn-carro" class="px-4 py-1.5 rounded-lg text-xs font-bold text-slate-500">Carro</button>
+                    </nav>
+                    <button onclick="openModal()" class="w-10 h-10 bg-slate-900 text-white rounded-full flex items-center justify-center shadow-lg active:scale-90 transition"><i class="fa-solid fa-plus"></i></button>
                 </div>
             </div>
         </header>
 
-        <!-- Menu Mobile -->
-        <div class="md:hidden bg-white border-b border-slate-100 p-2 flex justify-around text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            <button onclick="switchTab('tab-home')" class="flex flex-col items-center space-y-1"><i class="fa-solid fa-house text-base"></i><span>Home</span></button>
-            <button onclick="switchTab('tab-financas')" class="flex flex-col items-center space-y-1"><i class="fa-solid fa-wallet text-base"></i><span>Contas</span></button>
-            <button onclick="switchTab('tab-carro')" class="flex flex-col items-center space-y-1"><i class="fa-solid fa-car text-base"></i><span>Carro</span></button>
+        <!-- Mobile Content Header -->
+        <div class="md:hidden px-6 pt-8 pb-4 flex items-center justify-between bg-white">
+            <div>
+                <p class="text-[10px] font-black uppercase text-indigo-500 tracking-widest">Olá, <span id="user-email-header">Usuário</span></p>
+                <h2 id="mobile-page-title" class="text-2xl font-extrabold text-slate-900">Início</h2>
+            </div>
+            <button onclick="openModal()" class="w-12 h-12 bg-indigo-600 text-white rounded-2xl shadow-lg shadow-indigo-200 flex items-center justify-center btn-bounce">
+                <i class="fa-solid fa-plus text-lg"></i>
+            </button>
         </div>
 
-        <!-- MAIN CONTENT AREA -->
-        <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
-            <!-- ABA: HOME -->
-            <div id="tab-home" class="tab-content flex flex-col lg:flex-row gap-8">
-                <aside class="w-full lg:w-80 flex flex-col space-y-6">
-                    <div class="bg-white rounded-3xl p-6 shadow-sm border border-slate-200/60">
-                        <div class="flex items-center justify-between mb-6">
-                            <h2 class="font-bold text-slate-900 flex items-center text-sm uppercase tracking-wider">
-                                <i class="fa-solid fa-calendar-check text-indigo-500 mr-2 text-base"></i>Rotina Diária
-                            </h2>
-                            <button onclick="resetDailyTasks()" class="text-[10px] uppercase font-black text-slate-300 hover:text-indigo-600 transition">Reiniciar</button>
-                        </div>
-                        <div id="daily-list" class="space-y-2"></div>
-                        <div class="mt-6 pt-4 border-t border-slate-100 space-y-3">
-                            <input type="text" id="new-daily-input" placeholder="Novo hábito..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none">
-                            <div class="flex items-center gap-2">
-                                <input type="number" id="new-daily-km" placeholder="KM" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none">
-                                <button onclick="addDailyTask()" class="w-10 h-10 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition flex items-center justify-center shrink-0"><i class="fa-solid fa-plus"></i></button>
+        <!-- MAIN AREA -->
+        <main class="flex-1 max-w-6xl w-full mx-auto p-6">
+
+            <!-- ABA: INÍCIO (Home) -->
+            <div id="tab-home" class="tab-content space-y-8 animate-in fade-in duration-500">
+                <!-- Rotina do Dia -->
+                <section>
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-slate-400 uppercase tracking-widest px-1">Rotina Diária</h3>
+                        <button onclick="resetDailyTasks()" class="text-[10px] font-black text-indigo-500 uppercase">Reiniciar</button>
+                    </div>
+                    <div id="daily-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"></div>
+
+                    <!-- Progresso Card -->
+                    <div class="mt-6 p-6 rounded-[2rem] bg-indigo-600 text-white shadow-xl shadow-indigo-100 relative overflow-hidden">
+                        <div class="relative z-10">
+                            <div class="flex justify-between items-end mb-4">
+                                <div>
+                                    <p class="text-indigo-100 text-[10px] font-black uppercase tracking-widest mb-1">Status de Hoje</p>
+                                    <h4 id="daily-progress-text" class="text-4xl font-black">0%</h4>
+                                </div>
+                                <span id="daily-progress-count" class="text-xs font-bold bg-white/20 px-3 py-1 rounded-full">0 de 0 feitos</span>
+                            </div>
+                            <div class="h-3 w-full bg-indigo-900/20 rounded-full overflow-hidden">
+                                <div id="daily-progress-bar" class="h-full bg-white rounded-full transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                            <div id="home-car-projection" class="mt-6 flex justify-between items-center hidden border-t border-white/10 pt-4">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center"><i class="fa-solid fa-gas-pump text-xs"></i></div>
+                                    <span id="home-daily-km" class="text-sm font-bold">0 KM</span>
+                                </div>
+                                <span id="home-daily-cost" class="text-lg font-black text-indigo-200 tracking-tight">R$ 0,00</span>
                             </div>
                         </div>
+                        <div class="absolute -right-4 -bottom-4 opacity-10 text-9xl transform rotate-12"><i class="fa-solid fa-check-double"></i></div>
                     </div>
+                </section>
 
-                    <div class="bg-gradient-to-br from-indigo-600 to-violet-600 rounded-3xl p-6 text-white shadow-lg shadow-indigo-200">
-                        <h3 class="text-indigo-100 text-[10px] font-bold uppercase tracking-widest mb-4">Progresso do Dia</h3>
-                        <div class="flex items-end justify-between mb-2">
-                            <span id="daily-progress-text" class="text-3xl font-black">0%</span>
-                            <span id="daily-progress-count" class="text-indigo-100 text-[10px] italic">0 de 0</span>
-                        </div>
-                        <div class="w-full bg-indigo-900/30 rounded-full h-2">
-                            <div id="daily-progress-bar" class="bg-white h-2 rounded-full transition-all duration-700" style="width: 0%"></div>
-                        </div>
-                        <div id="home-car-projection" class="mt-4 pt-4 border-t border-white/10 hidden">
-                            <p class="text-[10px] font-bold uppercase text-indigo-200 mb-1">Combustível hoje</p>
-                            <div class="flex justify-between items-center">
-                                <span id="home-daily-km" class="text-sm font-bold">0 KM</span>
-                                <span id="home-daily-cost" class="text-sm font-bold text-emerald-300">R$ 0,00</span>
+                <!-- Kanban Desktop/Mobile -->
+                <section>
+                    <h3 class="text-sm font-bold text-slate-400 uppercase tracking-widest px-1 mb-4">Quadro Kanban</h3>
+                    <div class="kanban-container no-scrollbar">
+                        <!-- A Fazer -->
+                        <div class="kanban-col space-y-4">
+                            <div class="flex items-center gap-2 px-2">
+                                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                                <span class="text-xs font-black uppercase text-slate-500 tracking-wider">A Fazer</span>
+                                <span id="count-todo" class="ml-auto text-[10px] font-bold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">0</span>
                             </div>
+                            <div id="col-todo" class="min-h-[200px] space-y-3" ondragover="allowDrop(event)" ondrop="drop(event, 'todo')"></div>
+                        </div>
+                        <!-- Em Curso -->
+                        <div class="kanban-col space-y-4">
+                            <div class="flex items-center gap-2 px-2">
+                                <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                                <span class="text-xs font-black uppercase text-slate-500 tracking-wider">Em Curso</span>
+                                <span id="count-doing" class="ml-auto text-[10px] font-bold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">0</span>
+                            </div>
+                            <div id="col-doing" class="min-h-[200px] space-y-3" ondragover="allowDrop(event)" ondrop="drop(event, 'doing')"></div>
+                        </div>
+                        <!-- Concluído -->
+                        <div class="kanban-col space-y-4">
+                            <div class="flex items-center gap-2 px-2">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                <span class="text-xs font-black uppercase text-slate-500 tracking-wider">Concluído</span>
+                                <span id="count-done" class="ml-auto text-[10px] font-bold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">0</span>
+                            </div>
+                            <div id="col-done" class="min-h-[200px] space-y-3" ondragover="allowDrop(event)" ondrop="drop(event, 'done')"></div>
                         </div>
                     </div>
-                </aside>
-
-                <div class="flex-1 grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div class="bg-slate-200/40 rounded-3xl p-4 flex flex-col min-h-[400px]">
-                        <h2 class="font-bold text-slate-500 text-[10px] uppercase tracking-widest mb-4 px-2 flex items-center">A Fazer <span id="count-todo" class="ml-auto bg-white/50 px-2 py-0.5 rounded-full">0</span></h2>
-                        <div id="col-todo" class="kanban-column flex-1 overflow-y-auto space-y-3" ondragover="allowDrop(event)" ondragleave="removeDropZoneHighlight(event)" ondrop="drop(event, 'todo')"></div>
-                    </div>
-                    <div class="bg-slate-200/40 rounded-3xl p-4 flex flex-col min-h-[400px]">
-                        <h2 class="font-bold text-slate-500 text-[10px] uppercase tracking-widest mb-4 px-2 flex items-center">Em Curso <span id="count-doing" class="ml-auto bg-white/50 px-2 py-0.5 rounded-full">0</span></h2>
-                        <div id="col-doing" class="kanban-column flex-1 overflow-y-auto space-y-3" ondragover="allowDrop(event)" ondragleave="removeDropZoneHighlight(event)" ondrop="drop(event, 'doing')"></div>
-                    </div>
-                    <div class="bg-slate-200/40 rounded-3xl p-4 flex flex-col min-h-[400px]">
-                        <h2 class="font-bold text-slate-500 text-[10px] uppercase tracking-widest mb-4 px-2 flex items-center">Concluído <span id="count-done" class="ml-auto bg-white/50 px-2 py-0.5 rounded-full">0</span></h2>
-                        <div id="col-done" class="kanban-column flex-1 overflow-y-auto space-y-3" ondragover="allowDrop(event)" ondragleave="removeDropZoneHighlight(event)" ondrop="drop(event, 'done')"></div>
-                    </div>
-                </div>
+                </section>
             </div>
 
             <!-- ABA: FINANÇAS -->
-            <div id="tab-financas" class="tab-content hidden space-y-8">
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-                    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
-                        <p class="text-slate-400 text-xs font-bold uppercase mb-1">Total Geral</p>
-                        <h3 id="dash-total" class="text-2xl font-black text-slate-800">R$ 0,00</h3>
+            <div id="tab-financas" class="tab-content hidden space-y-6">
+                <!-- Summary Cards -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="bg-white p-6 rounded-[2rem] border border-slate-100">
+                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Total</p>
+                        <h4 id="dash-total" class="text-xl font-black">R$ 0</h4>
                     </div>
-                    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 border-l-4 border-l-indigo-500"><p class="text-slate-400 text-xs font-bold uppercase mb-1">Fixos</p><h3 id="dash-fixo" class="text-2xl font-black text-indigo-600">R$ 0,00</h3></div>
-                    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 border-l-4 border-l-amber-500"><p class="text-slate-400 text-xs font-bold uppercase mb-1">Parcelados</p><h3 id="dash-parcela" class="text-2xl font-black text-amber-600">R$ 0,00</h3></div>
-                    <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 border-l-4 border-l-rose-500"><p class="text-slate-400 text-xs font-bold uppercase mb-1">Extras</p><h3 id="dash-extra" class="text-2xl font-black text-rose-600">R$ 0,00</h3></div>
+                    <div class="bg-indigo-50 p-6 rounded-[2rem] border border-indigo-100">
+                        <p class="text-[10px] font-black text-indigo-400 uppercase tracking-wider mb-1">Fixos</p>
+                        <h4 id="dash-fixo" class="text-xl font-black text-indigo-700">R$ 0</h4>
+                    </div>
+                    <div class="bg-amber-50 p-6 rounded-[2rem] border border-amber-100">
+                        <p class="text-[10px] font-black text-amber-400 uppercase tracking-wider mb-1">Parcelados</p>
+                        <h4 id="dash-parcela" class="text-xl font-black text-amber-700">R$ 0</h4>
+                    </div>
+                    <div class="bg-rose-50 p-6 rounded-[2rem] border border-rose-100">
+                        <p class="text-[10px] font-black text-rose-400 uppercase tracking-wider mb-1">Extras</p>
+                        <h4 id="dash-extra" class="text-xl font-black text-rose-700">R$ 0</h4>
+                    </div>
                 </div>
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100"><h4 class="font-bold text-slate-800 mb-6">Distribuição</h4><canvas id="chart-gastos" height="200"></canvas></div>
-                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100"><h4 class="font-bold text-slate-800 mb-6">Gastos por Dia</h4><canvas id="chart-gastos-diarios" height="200"></canvas></div>
+
+                <!-- Charts -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                        <h4 class="text-sm font-black uppercase text-slate-400 mb-6">Distribuição</h4>
+                        <div class="h-64 flex items-center justify-center">
+                            <canvas id="chart-gastos"></canvas>
+                        </div>
+                    </div>
+                    <div class="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                        <h4 class="text-sm font-black uppercase text-slate-400 mb-6">Últimos 7 dias</h4>
+                        <div class="h-64">
+                            <canvas id="chart-gastos-diarios"></canvas>
+                        </div>
+                    </div>
                 </div>
-                <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100 overflow-x-auto">
-                    <h4 class="font-bold text-slate-800 mb-6">Tabela de Contas</h4>
-                    <table class="w-full text-left text-sm">
-                        <thead><tr class="text-slate-400 border-b border-slate-50 uppercase text-[10px] font-black"><th class="pb-3">Descrição</th><th class="pb-3">Tipo</th><th class="pb-3">Valor</th><th class="pb-3 text-right">Ação</th></tr></thead>
-                        <tbody id="table-contas-body" class="text-slate-600"></tbody>
-                    </table>
+
+                <!-- Table -->
+                <div class="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
+                    <div class="px-8 py-6 border-b border-slate-50 flex items-center justify-between">
+                        <h4 class="text-sm font-black uppercase text-slate-400">Lista de Contas</h4>
+                    </div>
+                    <div class="overflow-x-auto no-scrollbar">
+                        <table class="w-full text-left">
+                            <tbody id="table-contas-body" class="divide-y divide-slate-50"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
             <!-- ABA: CARRO -->
-            <div id="tab-carro" class="tab-content hidden space-y-8">
-                <div class="flex flex-col md:flex-row gap-8">
-                    <div class="bg-white p-8 rounded-3xl shadow-sm border border-slate-100 w-full md:w-80">
-                        <h4 class="font-bold text-slate-800 mb-4 uppercase text-xs">Abastecimento</h4>
-                        <form onsubmit="saveCarRecord(event)" class="space-y-4">
-                            <input type="number" id="car-km" required placeholder="KM Atual" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none">
-                            <input type="number" step="0.01" id="car-liters" required placeholder="Litros" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none">
-                            <input type="number" step="0.01" id="car-cost" required placeholder="Valor (R$)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:outline-none">
-                            <button type="submit" class="w-full bg-indigo-600 text-white font-bold py-4 rounded-xl hover:bg-indigo-700 transition shadow-lg shadow-indigo-100">Registrar</button>
-                        </form>
+            <div id="tab-carro" class="tab-content hidden space-y-6">
+                <!-- Car Dashboard -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-slate-900 text-white p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden">
+                        <p class="text-indigo-400 text-[10px] font-black uppercase tracking-widest mb-2">KM/L Médio</p>
+                        <h3 id="car-avg-consumption" class="text-4xl font-black tracking-tight">0.0</h3>
+                        <div class="absolute -right-4 -bottom-4 opacity-10 text-8xl"><i class="fa-solid fa-gauge-high"></i></div>
                     </div>
-                    <div class="flex-1 space-y-6">
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            <div class="bg-indigo-50 p-6 rounded-3xl border border-indigo-100"><p class="text-indigo-400 text-[10px] font-bold uppercase mb-1">Média Consumo</p><h3 id="car-avg-consumption" class="text-2xl font-black text-indigo-700">0.00 km/L</h3></div>
-                            <div class="bg-emerald-50 p-6 rounded-3xl border border-emerald-100"><p class="text-emerald-400 text-[10px] font-bold uppercase mb-1">Custo/KM</p><h3 id="car-avg-cost-km" class="text-2xl font-black text-emerald-700">R$ 0.00</h3></div>
-                            <div class="bg-slate-50 p-6 rounded-3xl border border-slate-200"><p class="text-slate-400 text-[10px] font-bold uppercase mb-1">KM Rodados Hoje</p><h3 id="car-daily-km-total" class="text-2xl font-black text-slate-700">0 KM</h3></div>
-                        </div>
-                        <div id="car-history-list" class="space-y-2"></div>
+                    <div class="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-2">Custo por KM</p>
+                        <h3 id="car-avg-cost-km" class="text-3xl font-black text-slate-800">R$ 0.00</h3>
+                    </div>
+                    <div class="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                        <p class="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-2">Rodados Hoje (x2)</p>
+                        <h3 id="car-daily-km-total" class="text-3xl font-black text-slate-800 uppercase tracking-tighter">0 KM</h3>
                     </div>
                 </div>
+
+                <!-- Quick Action Record -->
+                <div class="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm max-w-xl mx-auto w-full">
+                    <h4 class="text-center text-sm font-black uppercase text-slate-400 mb-6">Novo Abastecimento</h4>
+                    <form onsubmit="saveCarRecord(event)" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <input type="number" id="car-km" required placeholder="KM" class="bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm focus:ring-2 focus:ring-indigo-500 transition outline-none">
+                            <input type="number" step="0.01" id="car-liters" required placeholder="Litros" class="bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm focus:ring-2 focus:ring-indigo-500 transition outline-none">
+                            <input type="number" step="0.01" id="car-cost" required placeholder="R$ Valor" class="bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm focus:ring-2 focus:ring-indigo-500 transition outline-none">
+                        </div>
+                        <button type="submit" class="w-full bg-slate-900 text-white font-bold py-4 rounded-2xl shadow-lg active:scale-95 transition-all">Registrar Agora</button>
+                    </form>
+                </div>
+
+                <!-- History -->
+                <div class="space-y-4 max-w-xl mx-auto w-full">
+                    <h4 class="text-sm font-black uppercase text-slate-400 px-2 tracking-widest">Histórico Recente</h4>
+                    <div id="car-history-list" class="space-y-3"></div>
+                </div>
             </div>
+
         </main>
+
+        <!-- BOTTOM NAVIGATION (Mobile) -->
+        <nav class="md:hidden fixed bottom-0 left-0 right-0 glass-card border-t border-slate-100 safe-bottom z-50">
+            <div class="flex justify-around items-center h-20 px-4">
+                <button onclick="switchTab('tab-home')" id="m-btn-home" class="flex flex-col items-center gap-1 nav-active btn-bounce">
+                    <i class="fa-solid fa-grid-2 text-lg"></i>
+                    <span class="text-[9px] font-black uppercase">Início</span>
+                </button>
+                <button onclick="switchTab('tab-financas')" id="m-btn-financas" class="flex flex-col items-center gap-1 text-slate-400 btn-bounce">
+                    <i class="fa-solid fa-wallet text-lg"></i>
+                    <span class="text-[9px] font-black uppercase">Finanças</span>
+                </button>
+                <button onclick="switchTab('tab-carro')" id="m-btn-carro" class="flex flex-col items-center gap-1 text-slate-400 btn-bounce">
+                    <i class="fa-solid fa-car-side text-lg"></i>
+                    <span class="text-[9px] font-black uppercase">Carro</span>
+                </button>
+                <button onclick="window.firebaseUtils.logout()" class="flex flex-col items-center gap-1 text-slate-300 btn-bounce">
+                    <i class="fa-solid fa-door-open text-lg"></i>
+                    <span class="text-[9px] font-black uppercase">Sair</span>
+                </button>
+            </div>
+        </nav>
     </div>
 
-    <!-- Modal Novo Item -->
-    <div id="taskModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 hidden opacity-0 transition-all duration-200">
-        <div class="bg-white rounded-[2rem] max-w-md w-full p-8 shadow-2xl transform scale-95 transition-all duration-200" id="modalContent">
-            <div class="flex items-center justify-between mb-6">
-                <h3 id="modalTitle" class="text-xl font-black text-slate-900">Novo Registro</h3>
-                <button onclick="closeModal()" class="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200 transition"><i class="fa-solid fa-xmark"></i></button>
+    <!-- MODAL NOVO ITEM (Adaptativo) -->
+    <div id="taskModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-end md:items-center justify-center p-0 md:p-4 hidden opacity-0 transition-all duration-300">
+        <div class="bg-white rounded-t-[3rem] md:rounded-[3rem] w-full max-w-lg p-8 md:p-10 shadow-2xl transform translate-y-full md:translate-y-0 md:scale-95 transition-all duration-300 overflow-y-auto max-h-[90vh]" id="modalContent">
+            <div class="flex items-center justify-between mb-8">
+                <div>
+                    <h3 id="modalTitle" class="text-2xl font-black text-slate-900 tracking-tight">Novo Registro</h3>
+                    <p class="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1">Geral / Financeiro</p>
+                </div>
+                <button onclick="closeModal()" class="w-12 h-12 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 hover:bg-slate-100 transition"><i class="fa-solid fa-xmark"></i></button>
             </div>
-            <form id="taskForm" onsubmit="saveTask(event)" class="space-y-4">
+
+            <form id="taskForm" onsubmit="saveTask(event)" class="space-y-6">
                 <input type="hidden" id="taskId">
-                <input type="text" id="taskTitle" required placeholder="Título" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm focus:outline-none">
+                <div class="space-y-1">
+                    <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Título / O que é?</label>
+                    <input type="text" id="taskTitle" required class="w-full bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm focus:ring-2 focus:ring-indigo-500 transition outline-none">
+                </div>
+
                 <div class="grid grid-cols-2 gap-4">
-                    <select id="taskCategory" onchange="toggleFinanceType(this.value)" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-3 text-sm">
-                        <option value="tarefas">📝 Tarefa</option>
-                        <option value="contas">💰 Conta/Gasto</option>
-                    </select>
-                    <div id="container-finance-type" class="hidden">
-                        <select id="taskFinanceType" onchange="toggleInstallmentFields(this.value)" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-3 text-sm">
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Tipo</label>
+                        <select id="taskCategory" onchange="toggleFinanceType(this.value)" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm outline-none">
+                            <option value="tarefas">📝 Tarefa</option>
+                            <option value="contas">💰 Conta/Gasto</option>
+                        </select>
+                    </div>
+                    <div id="container-finance-type" class="hidden space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Modalidade</label>
+                        <select id="taskFinanceType" onchange="toggleInstallmentFields(this.value)" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm outline-none">
                             <option value="fixo">Fixo</option>
                             <option value="parcelado">Parcelado</option>
                             <option value="extra">Extra</option>
                         </select>
                     </div>
-                    <div id="container-priority">
-                        <select id="taskPriority" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-3 text-sm">
+                    <div id="container-priority" class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Prioridade</label>
+                        <select id="taskPriority" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm outline-none">
                             <option value="baixa">Baixa</option>
                             <option value="media" selected>Média</option>
                             <option value="alta">Alta</option>
                         </select>
                     </div>
                 </div>
+
                 <div id="container-installments" class="grid grid-cols-2 gap-4 hidden">
-                    <input type="number" id="taskCurrentInstallment" placeholder="Parc. Atual" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm">
-                    <input type="number" id="taskTotalInstallments" placeholder="Total Parc." class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm">
+                    <input type="number" id="taskCurrentInstallment" placeholder="Parc. Atual" class="bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm outline-none">
+                    <input type="number" id="taskTotalInstallments" placeholder="Total Parc." class="bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm outline-none">
                 </div>
+
                 <div class="grid grid-cols-2 gap-4">
-                    <select id="taskAssignee" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-3 text-sm">
-                        <option value="Casal">Casal</option>
-                        <option value="Você">Eu</option>
-                        <option value="Esposa">Esposa</option>
-                    </select>
-                    <input type="date" id="taskDate" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3 py-3 text-sm">
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Quem?</label>
+                        <select id="taskAssignee" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm outline-none">
+                            <option value="Casal">Nós dois</option>
+                            <option value="Eu">Apenas Eu</option>
+                            <option value="Esposa">Esposa</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Data / Venc.</label>
+                        <input type="date" id="taskDate" class="w-full bg-slate-50 border-none rounded-2xl px-5 py-4 text-sm outline-none">
+                    </div>
                 </div>
+
                 <div class="grid grid-cols-2 gap-4">
-                    <div id="container-amount" class="hidden"><input type="number" step="0.01" id="taskAmount" placeholder="R$ 0,00" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm"></div>
-                    <input type="number" step="0.1" id="taskKm" placeholder="KM Viagem" class="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm">
+                    <div id="container-amount" class="hidden space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Valor</label>
+                        <input type="number" step="0.01" id="taskAmount" placeholder="R$ 0,00" class="w-full bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm outline-none">
+                    </div>
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-2">Distância (KM)</label>
+                        <input type="number" step="0.1" id="taskKm" placeholder="KM Viagem" class="w-full bg-slate-50 border-none rounded-2xl px-6 py-4 text-sm outline-none">
+                    </div>
                 </div>
                 <input type="hidden" id="taskStatus" value="todo">
-                <button type="submit" class="w-full py-4 rounded-2xl text-sm font-bold bg-indigo-600 text-white shadow-lg hover:bg-indigo-700 transition">Salvar</button>
+                <button type="submit" class="w-full py-5 rounded-[1.5rem] text-lg font-black bg-indigo-600 text-white shadow-xl shadow-indigo-100 hover:bg-indigo-700 active:scale-95 transition-all">Salvar Registro</button>
             </form>
         </div>
     </div>
 
+    <!-- SCRIPTS DE LÓGICA -->
     <script>
-        // --- ESTADO LOCAL (Sincronizado com Firebase) ---
-        let state = {
-            tasks: [],
-            dailyTasks: [
-                { id: 'd1', title: 'Levar filho na escola', done: false, km: 5 },
-                { id: 'd2', title: 'Trabalhar', done: false, km: 15 },
-                { id: 'd3', title: 'Estudar', done: false, km: 0 }
-            ],
-            carRecords: [],
-            dailyHistory: {},
-            lastReset: null
-        };
-
+        let state = { tasks: [], dailyTasks: [], carRecords: [], dailyHistory: {}, lastReset: null };
         let currentFilter = 'all';
         let charts = { main: null, daily: null };
 
-        // --- AUTENTICAÇÃO ---
+        // LOGIN
         async function handleLogin(e) {
             e.preventDefault();
             const email = document.getElementById('login-email').value;
             const pass = document.getElementById('login-password').value;
             const err = document.getElementById('login-error');
             const btn = document.getElementById('login-btn');
-
-            btn.disabled = true; btn.innerText = "Verificando...";
-            try {
-                await window.firebaseUtils.login(email, pass);
-            } catch (error) {
-                err.innerText = "Acesso negado. Verifique e-mail e senha.";
-                err.classList.remove('hidden');
-                btn.disabled = false; btn.innerText = "Entrar no Painel";
+            btn.disabled = true; btn.innerText = "Conectando...";
+            try { await window.firebaseUtils.login(email, pass); } catch (error) {
+                err.innerText = "Login inválido. Tente novamente."; err.classList.remove('hidden');
+                btn.disabled = false; btn.innerText = "Entrar";
             }
         }
 
-        // --- SINCRONIZAÇÃO ---
+        // SYNC
         window.syncFromFirebase = (data) => {
             state = data;
             if(!state.tasks) state.tasks = [];
             if(!state.dailyTasks) state.dailyTasks = [];
             if(!state.carRecords) state.carRecords = [];
             if(!state.dailyHistory) state.dailyHistory = {};
-
-            checkDailyReset();
-            renderAll();
+            checkDailyReset(); renderAll();
         };
 
-        function saveAll() {
-            window.firebaseUtils.save(state);
-        }
+        function saveAll() { window.firebaseUtils.save(state); }
 
-        // --- LÓGICA DE NEGÓCIO ---
+        // BUSINESS LOGIC
         function checkDailyReset() {
             const today = new Date().toISOString().split('T')[0];
             if (state.lastReset !== today) {
@@ -359,16 +449,9 @@
                     let kmDone = 0;
                     state.dailyTasks.forEach(t => { if(t.done && t.km) kmDone += (parseFloat(t.km) * 2); });
                     state.tasks.forEach(t => { if(t.status === 'done' && t.km && t.date === state.lastReset) kmDone += parseFloat(t.km); });
-
                     let financeTotal = 0;
                     state.tasks.forEach(t => { if(t.category === 'contas' && t.date === state.lastReset) financeTotal += parseFloat(t.amount || 0); });
-
-                    state.dailyHistory[state.lastReset] = {
-                        km: kmDone,
-                        fuelCost: kmDone * stats.costPerKm,
-                        finance: financeTotal,
-                        total: (kmDone * stats.costPerKm) + financeTotal
-                    };
+                    state.dailyHistory[state.lastReset] = { km: kmDone, fuelCost: kmDone * stats.costPerKm, finance: financeTotal, total: (kmDone * stats.costPerKm) + financeTotal };
                 }
                 state.dailyTasks.forEach(t => t.done = false);
                 state.lastReset = today;
@@ -388,20 +471,31 @@
             return { consumption, costPerKm, totalLiters: records.reduce((acc, r) => acc + r.liters, 0) };
         }
 
-        // --- RENDERIZAÇÃO ---
-        function renderAll() {
-            renderDaily();
-            renderBoard();
-            updateFinancesDashboard();
-            updateCarStats();
-        }
+        // RENDER
+        function renderAll() { renderDaily(); renderBoard(); updateFinancesDashboard(); updateCarStats(); }
 
         function switchTab(id) {
             document.querySelectorAll('.tab-content').forEach(t => t.classList.add('hidden'));
             document.getElementById(id).classList.remove('hidden');
-            document.querySelectorAll('nav button').forEach(b => b.classList.remove('tab-active', 'text-indigo-600', 'bg-indigo-50/50'));
-            const btn = document.getElementById(`btn-${id}`);
-            if(btn) btn.classList.add('tab-active', 'text-indigo-600', 'bg-indigo-50/50');
+
+            // UI Update
+            const names = { 'tab-home': 'Início', 'tab-financas': 'Finanças', 'tab-carro': 'Carro' };
+            document.getElementById('mobile-page-title').innerText = names[id];
+
+            // Reset active classes
+            ['home', 'financas', 'carro'].forEach(t => {
+                document.getElementById(`m-btn-${t}`).classList.remove('nav-active');
+                document.getElementById(`m-btn-${t}`).classList.add('text-slate-400');
+                document.getElementById(`d-btn-${t}`).classList.remove('bg-white', 'text-indigo-600', 'shadow-sm');
+                document.getElementById(`d-btn-${t}`).classList.add('text-slate-500');
+            });
+
+            const tabKey = id.split('-')[1];
+            document.getElementById(`m-btn-${tabKey}`).classList.add('nav-active');
+            document.getElementById(`m-btn-${tabKey}`).classList.remove('text-slate-400');
+            document.getElementById(`d-btn-${tabKey}`).classList.add('bg-white', 'text-indigo-600', 'shadow-sm');
+            document.getElementById(`d-btn-${tabKey}`).classList.remove('text-slate-500');
+
             renderAll();
         }
 
@@ -412,16 +506,16 @@
             state.dailyTasks.forEach(t => {
                 if(t.done && t.km) kmDone += (parseFloat(t.km) * 2);
                 const item = document.createElement('div');
-                item.className = `flex items-center group bg-white rounded-2xl p-3 border border-slate-100 transition-all ${t.done ? 'opacity-50' : ''}`;
+                item.className = `flex items-center group bg-white rounded-[1.5rem] p-4 border border-slate-50 transition-all ${t.done ? 'opacity-40' : 'shadow-sm'}`;
                 item.innerHTML = `
-                    <button onclick="toggleDaily('${t.id}')" class="w-6 h-6 rounded-lg border-2 ${t.done ? 'bg-indigo-600 border-indigo-600' : 'border-slate-300'} flex items-center justify-center">
-                        ${t.done ? '<i class="fa-solid fa-check text-[10px] text-white"></i>' : ''}
+                    <button onclick="toggleDaily('${t.id}')" class="w-7 h-7 rounded-xl border-2 ${t.done ? 'bg-indigo-600 border-indigo-600' : 'border-slate-200'} flex items-center justify-center transition-all btn-bounce">
+                        ${t.done ? '<i class="fa-solid fa-check text-xs text-white"></i>' : ''}
                     </button>
-                    <div class="ml-3 flex-1 cursor-pointer" onclick="editDaily('${t.id}')">
-                        <p class="text-xs font-bold ${t.done ? 'line-through text-slate-400' : 'text-slate-700'}">${t.title}</p>
+                    <div class="ml-4 flex-1 cursor-pointer" onclick="editDaily('${t.id}')">
+                        <p class="text-sm font-bold ${t.done ? 'line-through text-slate-400' : 'text-slate-800'}">${t.title}</p>
                         ${t.km ? `<span class="text-[9px] font-black text-indigo-400 uppercase tracking-tighter">${t.km} KM (x2)</span>` : ''}
                     </div>
-                    <button onclick="deleteDaily('${t.id}')" class="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-rose-500 transition-opacity"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                    <button onclick="deleteDaily('${t.id}')" class="opacity-0 group-hover:opacity-100 p-2 text-slate-300 hover:text-rose-500"><i class="fa-solid fa-trash text-[10px]"></i></button>
                 `;
                 list.appendChild(item);
             });
@@ -447,28 +541,28 @@
                 const val = parseFloat(t.amount || 0), type = t.financeType || 'extra';
                 counts[type] += val; counts.total += val;
                 const row = document.createElement('tr');
-                row.className = "border-b border-slate-50 hover:bg-slate-50";
-                row.innerHTML = `<td class="py-4 font-bold text-xs">${t.title}</td><td><span class="text-[9px] font-black uppercase px-2 py-1 rounded bg-slate-100">${type}</span></td><td class="font-black text-xs">R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td><td class="text-right"><button onclick="deleteTask('${t.id}')" class="text-slate-300 hover:text-rose-500"><i class="fa-solid fa-trash"></i></button></td>`;
+                row.className = "hover:bg-slate-50 transition";
+                row.innerHTML = `<td class="py-5 px-8"><p class="font-bold text-sm text-slate-800">${t.title}</p><p class="text-[9px] font-black uppercase text-slate-400">${type}</p></td><td class="font-black text-slate-900 text-sm">R$ ${val.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td><td class="py-5 px-8 text-right"><button onclick="deleteTask('${t.id}')" class="w-8 h-8 rounded-full bg-slate-50 text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition"><i class="fa-solid fa-trash text-[10px]"></i></button></td>`;
                 body.appendChild(row);
             });
-            ['total','fixo','parcela','extra'].forEach(k => document.getElementById(`dash-${k}`).innerText = `R$ ${counts[k === 'parcela' ? 'parcelado' : k].toLocaleString('pt-BR', {minimumFractionDigits:2})}`);
+            ['total','fixo','parcela','extra'].forEach(k => document.getElementById(`dash-${k}`).innerText = `R$ ${counts[k === 'parcela' ? 'parcelado' : k].toLocaleString('pt-BR', {minimumFractionDigits:0})}`);
             renderCharts(counts);
         }
 
         function renderCharts(dados) {
             const ctx = document.getElementById('chart-gastos').getContext('2d');
             if(charts.main) charts.main.destroy();
-            charts.main = new Chart(ctx, { type: 'doughnut', data: { labels: ['Fixo', 'Parcelado', 'Extra'], datasets: [{ data: [dados.fixo, dados.parcelado, dados.extra], backgroundColor: ['#6366f1', '#f59e0b', '#f43f5e'], borderWidth: 0 }]}, options: { cutout: '75%', plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, font: { weight: 'bold', size: 10 }}}}}});
+            charts.main = new Chart(ctx, { type: 'doughnut', data: { labels: ['Fixo', 'Parcelado', 'Extra'], datasets: [{ data: [dados.fixo, dados.parcelado, dados.extra], backgroundColor: ['#4f46e5', '#f59e0b', '#f43f5e'], borderWidth: 8, borderColor: '#ffffff', hoverOffset: 15 }]}, options: { responsive: true, cutout: '80%', plugins: { legend: { display: false }}}});
 
             const ctxDaily = document.getElementById('chart-gastos-diarios').getContext('2d');
             if(charts.daily) charts.daily.destroy();
             const dates = Object.keys(state.dailyHistory).sort().slice(-7);
-            charts.daily = new Chart(ctxDaily, { type: 'bar', data: { labels: dates.map(d => d.split('-').reverse().slice(0,2).join('/')), datasets: [{ label: 'R$', data: dates.map(d => state.dailyHistory[d].total), backgroundColor: '#6366f1', borderRadius: 8 }]}, options: { responsive: true, plugins: { legend: { display: false }}, scales: { y: { beginAtZero: true, grid: { display: false }}, x: { grid: { display: false }}}}});
+            charts.daily = new Chart(ctxDaily, { type: 'bar', data: { labels: dates.map(d => d.split('-').reverse().slice(0,1).join('/')), datasets: [{ label: 'R$', data: dates.map(d => state.dailyHistory[d].total), backgroundColor: '#4f46e5', borderRadius: 12, barThickness: 20 }]}, options: { responsive: true, plugins: { legend: { display: false }}, scales: { y: { display: false }, x: { grid: { display: false }, border: { display: false }}}});
         }
 
         function updateCarStats() {
             const stats = calculateCarStats();
-            document.getElementById('car-avg-consumption').innerText = `${stats.consumption.toFixed(2)} km/L`;
+            document.getElementById('car-avg-consumption').innerText = stats.consumption.toFixed(1);
             document.getElementById('car-avg-cost-km').innerText = `R$ ${stats.costPerKm.toFixed(2)}`;
             let kmToday = 0;
             state.dailyTasks.forEach(t => { if(t.done && t.km) kmToday += (parseFloat(t.km)*2); });
@@ -476,10 +570,10 @@
 
             const list = document.getElementById('car-history-list');
             list.innerHTML = '';
-            state.carRecords.forEach(r => {
+            state.carRecords.slice(0, 5).forEach(r => {
                 const item = document.createElement('div');
-                item.className = "flex justify-between p-4 bg-white rounded-2xl border border-slate-100";
-                item.innerHTML = `<div><p class="text-sm font-black">${r.km} KM</p><p class="text-[10px] text-slate-400 uppercase font-bold">${new Date(r.date).toLocaleDateString('pt-BR')}</p></div><div class="text-right"><p class="text-sm font-bold">${r.liters}L</p><p class="text-xs font-black text-emerald-600">R$ ${r.cost.toFixed(2)}</p></div>`;
+                item.className = "flex justify-between items-center p-5 bg-white rounded-3xl border border-slate-50 shadow-sm";
+                item.innerHTML = `<div><p class="text-sm font-black text-slate-800">${r.km} KM</p><p class="text-[9px] text-slate-400 uppercase font-bold tracking-widest">${new Date(r.date).toLocaleDateString('pt-BR')}</p></div><div class="text-right"><p class="text-sm font-bold text-slate-700">${r.liters}L</p><p class="text-xs font-black text-emerald-600 uppercase tracking-tighter">R$ ${r.cost.toFixed(2)}</p></div>`;
                 list.appendChild(item);
             });
         }
@@ -491,19 +585,39 @@
             state.tasks.forEach(t => {
                 counts[t.status]++;
                 const card = document.createElement('div');
-                card.className = "bg-white p-4 rounded-2xl shadow-xs border border-slate-200/50 hover:shadow-md transition cursor-grab group relative";
+                card.className = "bg-white p-5 rounded-[1.8rem] border border-slate-50 shadow-sm hover:shadow-md transition active:scale-[0.98] group relative";
                 card.draggable = true; card.ondragstart = (e) => e.dataTransfer.setData('text/plain', t.id);
                 const isConta = t.category === 'contas';
-                card.innerHTML = `<div class="flex justify-between items-start mb-2"><span class="text-[8px] font-black uppercase px-1.5 py-0.5 rounded border ${isConta ? 'bg-violet-50 text-violet-600 border-violet-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'}">${isConta ? t.financeType : t.priority}</span><button onclick="deleteTask('${t.id}')" class="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-rose-500"><i class="fa-solid fa-trash text-[10px]"></i></button></div><h4 class="text-sm font-bold text-slate-800 leading-tight">${t.title}</h4>${t.amount ? `<p class="mt-2 text-xs font-black text-slate-700">R$ ${parseFloat(t.amount).toLocaleString('pt-BR', {minimumFractionDigits:2})}</p>` : ''}<div class="mt-3 pt-3 border-t border-slate-50 flex justify-between items-center text-[9px] font-bold text-slate-400"><span>${t.date ? t.date.split('-').reverse().slice(0,2).join('/') : ''}</span><span class="bg-slate-100 px-2 py-0.5 rounded-full uppercase">${t.assignee}</span></div>`;
+                const typeLabel = isConta ? t.financeType : t.priority;
+                const colorClass = isConta ? 'bg-indigo-50 text-indigo-600' : (t.priority === 'alta' ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-600');
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-3">
+                        <span class="text-[8px] font-black uppercase px-2 py-1 rounded-lg ${colorClass} tracking-wider">${typeLabel}</span>
+                        <div class="flex gap-2 opacity-0 group-hover:opacity-100 transition">
+                            <button onclick="editTask('${t.id}')" class="text-slate-300 hover:text-indigo-600"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                            <button onclick="deleteTask('${t.id}')" class="text-slate-300 hover:text-rose-500"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                        </div>
+                    </div>
+                    <h4 class="text-sm font-extrabold text-slate-800 leading-tight mb-2">${t.title}</h4>
+                    ${t.amount ? `<p class="text-lg font-black text-slate-900 tracking-tighter">R$ ${parseFloat(t.amount).toLocaleString('pt-BR', {minimumFractionDigits:2})}</p>` : ''}
+                    <div class="mt-4 pt-4 border-t border-slate-50 flex justify-between items-center">
+                        <div class="flex items-center gap-1.5">
+                            <div class="w-4 h-4 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 text-[8px]"><i class="fa-solid fa-user"></i></div>
+                            <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest">${t.assignee}</span>
+                        </div>
+                        <span class="text-[9px] font-bold text-slate-300 uppercase">${t.date ? t.date.split('-').reverse().slice(0,2).join('/') : ''}</span>
+                    </div>
+                `;
                 cols[t.status].appendChild(card);
             });
             Object.keys(counts).forEach(k => document.getElementById(`count-${k}`).innerText = counts[k]);
         }
 
-        // --- EVENTOS ---
+        // EVENTS
         function toggleDaily(id) { const t = state.dailyTasks.find(x=>x.id===id); if(t) t.done=!t.done; saveAll(); }
-        function deleteDaily(id) { state.dailyTasks = state.dailyTasks.filter(x=>x.id!==id); saveAll(); }
-        function resetDailyTasks() { state.dailyTasks.forEach(t=>t.done=false); saveAll(); }
+        function deleteDaily(id) { if(confirm('Apagar item?')) { state.dailyTasks = state.dailyTasks.filter(x=>x.id!==id); saveAll(); } }
+        function resetDailyTasks() { if(confirm('Zerar progresso de hoje?')) { state.dailyTasks.forEach(t=>t.done=false); saveAll(); } }
 
         let editingDailyId = null;
         function editDaily(id) {
@@ -535,10 +649,9 @@
             saveAll(); e.target.reset();
         }
 
-        function allowDrop(e) { e.preventDefault(); e.currentTarget.classList.add('bg-indigo-100/50'); }
-        function removeDropZoneHighlight(e) { e.currentTarget.classList.remove('bg-indigo-100/50'); }
+        function allowDrop(e) { e.preventDefault(); }
         function drop(e, status) {
-            e.preventDefault(); removeDropZoneHighlight(e);
+            e.preventDefault();
             const id = e.dataTransfer.getData('text/plain');
             const t = state.tasks.find(x=>x.id===id);
             if(t) { t.status = status; saveAll(); }
@@ -547,11 +660,33 @@
         function openModal() {
             document.getElementById('taskId').value = ''; document.getElementById('taskForm').reset();
             toggleFinanceType('tarefas');
-            document.getElementById('taskModal').classList.remove('hidden');
-            setTimeout(() => { document.getElementById('taskModal').classList.remove('opacity-0'); document.getElementById('modalContent').classList.add('scale-100'); }, 10);
+            document.getElementById('modalTitle').innerText = 'Novo Item';
+            const modal = document.getElementById('taskModal');
+            const content = document.getElementById('modalContent');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                content.classList.remove('translate-y-full', 'md:scale-95');
+                content.classList.add('translate-y-0', 'md:scale-100');
+            }, 10);
         }
-        function closeModal() { document.getElementById('taskModal').classList.add('opacity-0'); document.getElementById('modalContent').classList.remove('scale-100'); setTimeout(() => document.getElementById('taskModal').classList.add('hidden'), 200); }
-        function toggleFinanceType(v) { const isC = v === 'contas'; document.getElementById('container-finance-type').classList.toggle('hidden', !isC); document.getElementById('container-amount').classList.toggle('hidden', !isC); document.getElementById('container-priority').classList.toggle('hidden', isC); if(isC) toggleInstallmentFields(document.getElementById('taskFinanceType').value); else toggleInstallmentFields('none'); }
+
+        function closeModal() {
+            const modal = document.getElementById('taskModal');
+            const content = document.getElementById('modalContent');
+            modal.classList.add('opacity-0');
+            content.classList.add('translate-y-full', 'md:scale-95');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        function toggleFinanceType(v) {
+            const isC = v === 'contas';
+            document.getElementById('container-finance-type').classList.toggle('hidden', !isC);
+            document.getElementById('container-amount').classList.toggle('hidden', !isC);
+            document.getElementById('container-priority').classList.toggle('hidden', isC);
+            if(isC) toggleInstallmentFields(document.getElementById('taskFinanceType').value); else toggleInstallmentFields('none');
+        }
+
         function toggleInstallmentFields(v) { document.getElementById('container-installments').classList.toggle('hidden', v !== 'parcelado'); }
 
         function saveTask(e) {
@@ -561,7 +696,28 @@
             if(id) state.tasks = state.tasks.map(t => t.id === id ? data : t); else state.tasks.push(data);
             saveAll(); closeModal();
         }
-        function deleteTask(id) { if(confirm('Excluir?')) { state.tasks = state.tasks.filter(x=>x.id!==id); saveAll(); } }
+
+        function editTask(id) {
+            const t = state.tasks.find(x => x.id === id);
+            if(!t) return;
+            document.getElementById('taskId').value = t.id;
+            document.getElementById('taskTitle').value = t.title;
+            document.getElementById('taskCategory').value = t.category;
+            document.getElementById('taskFinanceType').value = t.financeType || 'extra';
+            document.getElementById('taskPriority').value = t.priority || 'media';
+            document.getElementById('taskAssignee').value = t.assignee || 'Casal';
+            document.getElementById('taskDate').value = t.date || '';
+            document.getElementById('taskAmount').value = t.amount || '';
+            document.getElementById('taskKm').value = t.km || '';
+            document.getElementById('taskCurrentInstallment').value = t.currentInstallment || '';
+            document.getElementById('taskTotalInstallments').value = t.totalInstallments || '';
+            document.getElementById('taskStatus').value = t.status;
+            document.getElementById('modalTitle').innerText = 'Editar Item';
+            toggleFinanceType(t.category);
+            openModal();
+        }
+
+        function deleteTask(id) { if(confirm('Excluir este item?')) { state.tasks = state.tasks.filter(x=>x.id!==id); saveAll(); } }
     </script>
 </body>
 </html>
